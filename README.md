@@ -19,10 +19,11 @@ uv add "muninn-spec @ git+https://github.com/Dreizid/muninn-spec.git"
 ## Step-by-Step: Implementing a Domain Provider
 
 ### 1. Define Your Input Schema and Handler
-Create a Pydantic model for your tool's arguments (use `Field(description=...)` so the router sees argument hints) and a handler function that returns a plain string.
+Create a Pydantic model for your tool's arguments (use `Field(description=...)` so the router sees argument hints) and a handler function that returns a `ToolResponse`.
 
 ```python
 from pydantic import BaseModel, Field
+from muninn.spec.execution import ToolResponse
 
 
 class GetWeatherArgs(BaseModel):
@@ -34,17 +35,20 @@ class GetWeatherArgs(BaseModel):
     )
 
 
-def handle_get_weather(args: GetWeatherArgs) -> str:
-    """Executes the weather lookup and returns a text observation."""
+def handle_get_weather(args: GetWeatherArgs) -> ToolResponse:
+    """Look up the weather and return a ToolResponse."""
     target = args.city or "Imus"
-    return f"Current weather in {target}: 29°C, partly cloudy."
+    return ToolResponse(
+        result=f"Current weather in {target}: 29°C, partly cloudy.",
+        success=True,
+    )
 ```
 
 ### 2. Create the Domain Provider & Register Tools
 Instantiate `LocalDomainProvider` once for the domain, then register each tool belonging to that domain.
 
 ```python
-from muninn.spec import LocalDomainProvider
+from muninn.spec.provider import LocalDomainProvider
 
 
 def build_weather_provider() -> LocalDomainProvider:
@@ -56,7 +60,7 @@ def build_weather_provider() -> LocalDomainProvider:
     provider.register(
         name="get_weather",
         description="Get current temperature and weather conditions for a city.",
-        args_model=GetWeatherArgs,
+        arg_schema=GetWeatherArgs,
         handler=handle_get_weather,
     )
     return provider
@@ -76,7 +80,8 @@ def build_weather_provider() -> LocalDomainProvider:
   Wrap your provider in a thin HTTP server exposing `/health`, `/manifest`, and `/execute`, then add its URL to your Edge configuration:
   ```python
   from fastapi import FastAPI
-  from muninn.spec import DomainManifest, ExecuteRequest, ExecuteResponse
+  from muninn.spec.execution import ToolRequest, ToolResponse
+  from muninn.spec.models import DomainManifest
 
   app = FastAPI()
   provider = build_weather_provider()
@@ -92,18 +97,18 @@ def build_weather_provider() -> LocalDomainProvider:
       return provider.get_manifest()
 
 
-  @app.post("/execute", response_model=ExecuteResponse)
-  def execute(req: ExecuteRequest) -> ExecuteResponse:
-      return ExecuteResponse(result=provider.execute(req.tool_name, req.args))
+  @app.post("/execute", response_model=ToolResponse)
+  def execute(req: ToolRequest) -> ToolResponse:
+      return provider.execute(req)
   ```
 
 ## Contract Reference
 
 | Export | Type | Purpose |
 | :--- | :--- | :--- |
-| `ToolDefinition` | `BaseModel` | Declares a tool's `name`, `description`, and JSON Schema `args_schema`. |
-| `DomainManifest` | `BaseModel` | Declares a `domain`, routing `description`, and list of `ToolDefinition` items. |
-| `ExecuteRequest` | `BaseModel` | Standardized invocation payload (`tool_name`, `args`). |
-| `ExecuteResponse` | `BaseModel` | Standardized string observation returned after execution (`result`). |
-| `ToolProvider` | `Protocol` | Interface requiring `get_manifest()`, `execute()`, and `is_available()`. |
-| `LocalDomainProvider` | `Class` | Adapter wrapping typed Python handlers and Pydantic schemas into a `ToolProvider`. |
+| `ToolDefinition` | `BaseModel` | Describes a tool's `name`, `description`, and JSON Schema `arg_schema`. |
+| `DomainManifest` | `BaseModel` | Describes a domain's `name`, `description`, optional `rules`, and list of `ToolDefinition` items. |
+| `ToolRequest` | `BaseModel` | Input sent to run a tool (`tool_name`, `args`). |
+| `ToolResponse` | `BaseModel` | Result returned by a tool (`result`, `context_prompt`, `success`, `error`). |
+| `ToolProvider` | `ABC` | Base class requiring `get_manifest()`, `execute()`, and `is_available()`. |
+| `LocalDomainProvider` | `Class` | Helper that wraps Python handler functions and Pydantic schemas into a `ToolProvider`. |
