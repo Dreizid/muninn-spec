@@ -1,7 +1,7 @@
 [project]
 name = "muninn-spec"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.1.1"
+description = "Shared contracts, wire models, and provider SDK for the **Muninn** ecosystem (`muninn.spec`)." 
 readme = "README.md"
 authors = [
     { name = "Andrei Adolfo", email = "127655251+Dreizid@users.noreply.github.com" }

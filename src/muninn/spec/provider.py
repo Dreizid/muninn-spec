@@ -28,9 +28,10 @@ class ToolProvider(ABC):
 class LocalDomainProvider(ToolProvider):
     """Helper for building a local Python tool provider for a single domain."""
 
-    def __init__(self, domain: str, description: str) -> None:
+    def __init__(self, domain: str, description: str, rules: str | None = None) -> None:
         """Set up a local provider for the given domain name and description."""
         self._name = domain
+        self._rules = rules
         self._description = description
         self._tools: dict[str, ToolDefinition] = {}
         self._schemas: dict[str, type[BaseModel]] = {}
@@ -56,6 +57,7 @@ class LocalDomainProvider(ToolProvider):
         """Build a DomainManifest from the tools registered on this provider."""
         return DomainManifest(
             name=self._name,
+            rules=self._rules,
             description=self._description,
             tools=list(self._tools.values()),
         )
